@@ -65,8 +65,11 @@ The user-installed wrapper contract.
 |---|---|
 | Binary path | Resolved through `command flint` to avoid recursion |
 | Trigger | Bare `flint [profile]` and `flint auth [profile]` in a supported shell |
+| Routing | First-match rules for auth, known commands, explicit modes, help, version, and profiles |
 | Handshake | `FLINT_SHELL=1` in the binary's environment |
+| Terminal check | The wrapper checks its own stdout before it starts capture |
 | Captured output | Successful authentication shell code |
+| Payload validation | One quoted export assignment and an optional non-secret comment |
 | Status | Original binary or child exit code |
 
 **State transitions**:
@@ -77,10 +80,9 @@ invoked -> delegated (non-auth command)
                         -> failed-or-cancelled -> shell-unchanged
 ```
 
-**Validation rules**:
-
 - No token mint at shell startup.
 - No eval when the binary exits non-zero.
+- No eval when payload validation fails.
 - No token echo on success or failure.
 - Preserve the original exit status.
 - Support Bash and Zsh.

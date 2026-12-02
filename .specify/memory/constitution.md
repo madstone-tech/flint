@@ -2,10 +2,9 @@
 
 <!--
 SYNC IMPACT REPORT
-Version: 1.0.0 (initial ratification)
-Modified principles: none
-Added sections: Core Principles, Security and Compatibility Constraints,
-Development Workflow, Governance
+Version: 1.0.0 -> 1.0.1 (shell-state clarification)
+Modified principles: I. Shell-Aware User Experience
+Added sections: none
 Removed sections: none
 Deferred items: none
 -->
@@ -14,7 +13,7 @@ Deferred items: none
 
 ### I. Shell-Aware User Experience
 
-flint MUST make the common authentication workflow direct and understandable. User-facing commands MUST state whether they affect the current shell, print credentials, or run an isolated command. A command MUST NOT claim that it changed a parent shell without shell cooperation.
+flint MUST make the common authentication workflow direct and understandable. User-facing commands MUST state whether they affect the current shell, print credentials, or run an isolated command. A command MUST NOT claim that it changed a parent shell without shell cooperation. A shell wrapper MUST test its own output terminal before it captures output. The binary MUST NOT infer shell integration from its stdout terminal state.
 
 ### II. Secret Safety
 
@@ -52,4 +51,4 @@ Changes MUST reuse existing package boundaries and patterns. Each behavior chang
 
 This constitution supersedes conflicting project practices. Amendments require a documented rationale, a semantic version change, and updates to affected templates or guidance. Feature plans MUST pass a constitution check before research and again after design. Reviewers MUST reject changes that violate secret safety, shell-state truthfulness, or package isolation.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-02 | **Last Amended**: 2026-12-02
+**Version**: 1.0.1 | **Ratified**: 2026-12-02 | **Last Amended**: 2026-12-02

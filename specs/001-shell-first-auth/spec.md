@@ -26,6 +26,7 @@ A developer runs `flint` without arguments in an interactive terminal. flint sho
 4. **Given** no profile argument and no interactive terminal, **When** the user runs `flint`, **Then** flint uses the default AWS credential chain instead of showing the picker.
 5. **Given** the user cancels the picker, **When** the command ends, **Then** the shell remains unchanged and the command returns the cancellation exit code.
 6. **Given** credential resolution fails, **When** the shell integration receives the failure, **Then** it does not evaluate output as shell code and it preserves the failure exit code.
+7. **Given** the user runs `flint --help`, `flint --version`, or `flint auth --help` through the wrapper, **When** the command succeeds, **Then** the wrapper delegates without evaluating output.
 
 ---
 
@@ -77,7 +78,7 @@ A user can install the current shell integration for Bash or Zsh and remove the 
 
 1. **Given** the user evaluates the `flint shellenv` output, **When** the shell starts, **Then** the integration defines the `flint` wrapper without minting a token.
 2. **Given** the wrapper handles an authentication request, **When** the binary returns shell code successfully, **Then** the wrapper evaluates that code and returns success.
-3. **Given** the wrapper handles an authentication request, **When** the binary fails or is cancelled, **Then** the wrapper does not evaluate stdout and returns the original exit code.
+3. **Given** the wrapper handles an authentication request, **When** the binary fails, is cancelled, or returns malformed shell code, **Then** the wrapper does not evaluate stdout and returns the original exit code.
 4. **Given** the user invokes any non-authentication command through the wrapper, **When** the command runs, **Then** the wrapper delegates directly to the flint binary.
 5. **Given** the new interface, **When** the user inspects commands and generated shell code, **Then** the old `bedrock-auth` and `bedrock-run` helpers do not appear.
 
@@ -88,6 +89,7 @@ A user can install the current shell integration for Bash or Zsh and remove the 
 - A user runs `flint` with shell integration active but stdin, stdout, or stderr redirected.
 - A user runs `flint auth` with more than one profile argument.
 - A user passes `--` to `flint auth` without a command or profile.
+- A user runs `flint --help`, `flint --version`, or `flint auth --help` through the shell wrapper. The wrapper must not evaluate help output.
 - A profile is not signed in. flint must retain the `aws sso login --profile PROFILE` guidance.
 - A credential expires before the requested token duration. The effective expiry must remain the earlier time.
 - A token value contains characters that need shell quoting. The wrapper must evaluate only the intended assignment.
@@ -95,6 +97,7 @@ A user can install the current shell integration for Bash or Zsh and remove the 
 - The picker receives SIGINT or SIGTERM. It must leave the shell unchanged.
 - The command is run from a shell without the integration. It must not report a successful export into the current shell.
 - A pipeline consumes the output of `flint --print`. Diagnostics must not contaminate stdout.
+- A profile name matches a known subcommand. The wrapper routes the known command name, so the user must select a distinct AWS profile name.
 
 ## Requirements *(mandatory)*
 
@@ -106,18 +109,18 @@ A user can install the current shell integration for Bash or Zsh and remove the 
 - **FR-004**: `flint --print [profile]` MUST produce a shell export line without changing the current shell itself.
 - **FR-005**: The system MUST retain `--raw`, `--json`, `--region`, `--duration`, and `--exec` output and credential controls.
 - **FR-006**: `--exec` MUST limit the token to the child process environment and propagate the child exit code.
-- **FR-007**: The shell integration MUST evaluate output only after a successful authentication command. It MUST NOT evaluate error or cancellation output.
-- **FR-008**: A non-integrated invocation MUST NOT claim that it modified the current shell. It MUST direct the user to shell integration or `flint --print`.
-- **FR-009**: The generated shell integration MUST define a `flint` wrapper for Bash and Zsh and delegate non-authentication commands to the binary.
+- **FR-007**: The shell integration MUST evaluate output only after a successful authentication command and after it validates the shell-code shape. It MUST NOT evaluate error, help, version, malformed, or cancellation output.
+- **FR-008**: A non-integrated invocation MUST NOT claim that it modified the current shell. In an interactive terminal, it MUST direct the user to shell integration or `flint --print`.
+- **FR-009**: The generated shell integration MUST define a `flint` wrapper for Bash and Zsh. It MUST route authentication requests to the shell-code exchange and delegate other requests to the binary. It MUST preserve normal profile-name routing except for reserved command names.
 - **FR-010**: The generated shell integration MUST NOT mint a token when the shell starts.
 - **FR-011**: The system MUST remove the `bedrock-auth` and `bedrock-run` helper commands and their documentation. It MUST NOT keep compatibility aliases.
 - **FR-012**: Token values and AWS credential secrets MUST NOT appear in diagnostic logs, shell traces, test fixtures, GIF recordings, or documentation output.
 - **FR-013**: The README MUST contain a picker recording, a complete Converse command with example output, and the common current-shell workflow.
 - **FR-014**: The README MUST remove the project layout and full exit-code table. It MUST link to the documentation site for detailed reference material.
-- **FR-015**: The documentation site MUST describe the new command interface and shell integration.
-- **FR-016**: The picker recording MUST use reproducible source and isolated test AWS profiles.
+- **FR-015**: This repository MUST contain patch-ready documentation-site content for the new command interface, shell integration, troubleshooting, and exit codes. Publication in the sibling documentation repository is a separate change.
+- **FR-016**: The picker recording MUST use reproducible source, isolated test AWS profiles, and redirected output so no token appears in the animation.
 - **FR-017**: The Converse example MUST use a valid model identifier and request shape. Any unverified sample response MUST be labeled as illustrative.
-- **FR-018**: Automated tests MUST cover interactive authentication, output modes, shell-wrapper success and failure, cancellation, and child exit propagation.
+- **FR-018**: Automated tests MUST cover interactive authentication, output modes, shell-wrapper success and failure, cancellation, child exit propagation, wrapper routing, and a real terminal end-to-end flow. The real-terminal test MUST run on Unix and use synthetic credentials without network access.
 - **FR-019**: Existing token derivation, token verification, region locking, duration limits, profile discovery, and stable exit codes MUST remain intact.
 
 ### Key Entities
@@ -132,8 +135,8 @@ A user can install the current shell integration for Bash or Zsh and remove the 
 ### Measurable Outcomes
 
 - **SC-001**: In a supported interactive shell with integration installed, a test user can run `flint`, select a profile, and use the resulting environment variable without copying or evaluating another command.
-- **SC-002**: In all non-integrated test cases, the command makes no false claim that it changed the parent shell.
-- **SC-003**: Shell-wrapper tests preserve the binary exit code for success, authentication failure, picker cancellation, and invalid invocation.
+- **SC-002**: In all non-integrated test cases, the command makes no false claim that it changed the parent shell. Interactive direct use shows guidance to install shell integration or use `--print`.
+- **SC-003**: Shell-wrapper tests preserve the binary exit code for success, authentication failure, picker cancellation, and invalid invocation. Wrapper routing tests cover help, version, explicit output modes, non-flag profile names, and global flags.
 - **SC-004**: `flint --print`, `--raw`, and `--json` produce their documented stdout formats, and diagnostics stay off stdout.
 - **SC-005**: `flint --exec` passes the token to the child in all success tests and returns the child status in all exit-code tests.
 - **SC-006**: A new user can follow the README quickstart and run the Converse example without replacing a placeholder model ID or request field.
@@ -145,6 +148,8 @@ A user can install the current shell integration for Bash or Zsh and remove the 
 - The project has no production compatibility requirement. This feature uses a clean interface change rather than a deprecation cycle.
 - Shell integration supports Bash and Zsh. Other shells can use `flint --print` through their own evaluation mechanism.
 - A child process cannot change its parent shell without shell cooperation. The shell wrapper is part of the supported interface, not an implementation workaround.
+- The wrapper checks its own stdout terminal state before capture. The binary uses the explicit `FLINT_SHELL=1` handshake and does not infer integration from stdout terminal state.
+- Reserved command names take precedence in wrapper routing. Profile names must not match a known subcommand when the user wants direct authentication through bare `flint`.
 - AWS credentials and Bedrock access are available for final validation of the Converse example. If unavailable, documentation must distinguish illustrative output from observed output.
 - Existing AWS token derivation and verification behavior is correct and out of scope for redesign.
-- The documentation site remains available for material removed from the README.
+- The documentation site remains available for material removed from the README. This feature supplies patch-ready content, and a separate change publishes it.
