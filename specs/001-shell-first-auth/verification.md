@@ -13,6 +13,7 @@
 - `go test ./...`: PASS
 - `go test -race ./...`: PASS
 - `task ci`: PASS
+- Implementation commit: a4d5cb2ee5
 - `go vet ./...`: PASS
 - `golangci-lint run`: PASS
 - `vhs validate docs/assets/picker.tape`: PASS
