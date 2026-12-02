@@ -1,3 +1,5 @@
+//go:build !windows
+
 package cli
 
 import (
@@ -96,6 +98,7 @@ func newShellHarness(t *testing.T) *shellHarness {
 	logPath := filepath.Join(t.TempDir(), "calls.log")
 	fake := filepath.Join(binDir, "flint")
 	body := `#!/bin/sh
+: > "` + logPath + `"
 printf 'args=%s\n' "$*" >> "` + logPath + `"
 printf 'FLINT_SHELL=%s\n' "${FLINT_SHELL-}" >> "` + logPath + `"
 printf "export AWS_BEARER_TOKEN_BEDROCK='bedrock-api-key-QUJDRA=='\n# flint: region=us-east-1 expires=2030-01-01T00:00:00Z\n"
@@ -119,14 +122,15 @@ func (h *shellHarness) run(t *testing.T, invocation string) string {
 	if err := writeShellenv(&script); err != nil {
 		t.Fatalf("writeShellenv: %v", err)
 	}
+	scriptPath := filepath.Join(t.TempDir(), "shellenv.sh")
+	if err := os.WriteFile(scriptPath, script.Bytes(), 0o600); err != nil {
+		t.Fatalf("write shellenv script: %v", err)
+	}
+
 	cmd := exec.Command(bash, "--noprofile", "--norc", "-c", `
-unset AWS_BEARER_TOKEN_BEDROCK
+unset AWS_BEARER_TOKEN_BEDROCK FLINT_SHELL
 export FLINT_BIN="`+filepath.Join(h.binDir, "flint")+`"
-export PATH="`+h.binDir+`:$PATH"
-eval "$(cat <<'FLINT_SCRIPT'
-`+script.String()+`
-FLINT_SCRIPT
-)"
+. "`+scriptPath+`"
 `+invocation+`
 `)
 	out, err := cmd.CombinedOutput()

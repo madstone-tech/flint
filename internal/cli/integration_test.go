@@ -1,3 +1,5 @@
+//go:build !windows
+
 package cli
 
 import (
@@ -237,7 +239,6 @@ func TestIntegrationShellenvWrapperDelegatesWhenNotATerminal(t *testing.T) {
 		t.Fatalf("writeShellenv: %v", err)
 	}
 
-	home := t.TempDir()
 	bin := t.TempDir()
 	fake := bin + "/flint"
 	fakeBody := `#!/bin/sh
@@ -250,14 +251,15 @@ printf "export AWS_BEARER_TOKEN_BEDROCK='bedrock-api-key-QUJDRA=='\n# flint: reg
 		t.Fatalf("chmod fake flint: %v", err)
 	}
 
+	scriptPath := t.TempDir() + "/shellenv.sh"
+	if err := os.WriteFile(scriptPath, script.Bytes(), 0o600); err != nil {
+		t.Fatalf("write shellenv script: %v", err)
+	}
+
 	cmd := exec.Command(bash, "--noprofile", "--norc", "-c", `
-unset AWS_BEARER_TOKEN_BEDROCK
-export PATH="`+bin+`:$PATH"
-export HOME="`+home+`"
-eval "$(cat <<'FLINT_SCRIPT'
-`+script.String()+`
-FLINT_SCRIPT
-)"
+unset AWS_BEARER_TOKEN_BEDROCK FLINT_SHELL FLINT_BIN
+export FLINT_BIN="`+fake+`"
+. "`+scriptPath+`"
 flint auth test-profile
 printf 'child=%s\n' "$AWS_BEARER_TOKEN_BEDROCK"
 `)
