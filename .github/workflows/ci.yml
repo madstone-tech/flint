@@ -30,6 +30,14 @@ jobs:
           # v2 of golangci-lint requires the v2 config and action v7+.
           version: v2.15.0
 
+  docs:
+    name: Documentation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check documentation
+        run: sh scripts/check-docs.sh
+
   test:
     name: Test & build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

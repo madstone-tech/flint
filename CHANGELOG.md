@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- BREAKING: `flint` and `flint auth [profile]` are now the friendly
+  authentication commands. With shell integration, they export the token into
+  the current shell.
+- BREAKING: `flint shellenv` now defines a `flint` wrapper instead of the
+  `bedrock-auth` and `bedrock-run` helpers.
+- `--print` explicitly prints the shell export line. Direct non-integrated use
+  also prints the export line and does not claim to change the shell.
+- `--raw`, `--json`, `--exec`, `--region`, and `--duration` remain available.
+- The shell wrapper validates the authentication payload before it evaluates
+  it. It never evaluates failed, cancelled, help, or version output.
+- The wrapper preserves the binary exit status.
+
+### Removed
+
+- BREAKING: the `bedrock-auth` and `bedrock-run` helpers. Use `flint` and
+  `flint --exec`.
+
+### Documentation
+
+- The README now shows the current-shell workflow, a picker GIF, and a complete
+  Bedrock Converse example.
+- Project layout and the full exit-code table moved to the documentation site.
+
 ## [0.1.0] - 2026-10-29
 
 ### Added

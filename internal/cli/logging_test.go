@@ -17,7 +17,7 @@ func TestRunTokenLogsStepsWithoutLeakingToken(t *testing.T) {
 	d := fakeDeps("us-east-1")
 	d.log = log
 
-	err := runToken(context.Background(), &out, tokenOptions{Raw: true, Duration: time.Hour}, d)
+	err := runToken(context.Background(), &out, tokenOptions{Mode: modeRaw, Duration: time.Hour}, d)
 	if err != nil {
 		t.Fatalf("runToken: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestRunTokenQuietByDefault(t *testing.T) {
 	d := fakeDeps("eu-west-1")
 	d.log = log
 
-	if err := runToken(context.Background(), &out, tokenOptions{Raw: true}, d); err != nil {
+	if err := runToken(context.Background(), &out, tokenOptions{Mode: modeRaw}, d); err != nil {
 		t.Fatalf("runToken: %v", err)
 	}
 	if logs.Len() != 0 {
