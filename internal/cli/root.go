@@ -84,17 +84,23 @@ query-presigned request against bedrock.amazonaws.com, base64-encoded and
 prefixed. flint derives it locally from whatever credentials your profile
 resolves to (static, SSO, assume-role, env).
 
+With shell integration from ` + "`flint shellenv`" + `, bare ` + "`flint`" + ` and
+` + "`flint auth`" + ` export the token into the current shell. Without it, they
+print a shell export line. Use ` + "`flint --print`" + ` to request the export
+line explicitly.
+
 The token inherits the resolved principal's permissions, is region-locked, and
 is valid for min(--duration, 12h, remaining credential lifetime), where
---duration is clamped to a 5m floor.
+--duration is clamped to a 5m floor.`,
+		Example: `  # Install shell integration once, then authenticate the current shell
+  eval "$(flint shellenv)"
+  flint
 
-By default flint prints a shell export line so it can be used like assume:
+  # Explicit auth command
+  flint auth my-profile
 
-    eval "$(flint my-profile)"
-
-which sets AWS_BEARER_TOKEN_BEDROCK for the Bedrock SDKs and AWS CLI.`,
-		Example: `  # Export into the current shell
-  eval "$(flint my-profile)"
+  # Print an export line for another shell
+  flint --print my-profile
 
   # Just the token
   flint --raw my-profile
@@ -103,7 +109,10 @@ which sets AWS_BEARER_TOKEN_BEDROCK for the Bedrock SDKs and AWS CLI.`,
   flint --json my-profile
 
   # Run a command with the token injected (nothing hits your shell history)
-  flint --exec my-profile -- aws bedrock-runtime converse --model-id ... --region us-east-1`,
+  flint --exec my-profile -- aws bedrock-runtime converse \
+    --model-id anthropic.claude-sonnet-4-5-20250929-v1:0 \
+    --messages '[{"role":"user","content":[{"text":"Hello"}]}]' \
+    --region us-east-1`,
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: false,
@@ -137,12 +146,31 @@ which sets AWS_BEARER_TOKEN_BEDROCK for the Bedrock SDKs and AWS CLI.`,
 
 	// Flag wiring and RunE live in token_cobra.go so the business logic stays
 	// Cobra-free and testable.
-	bindTokenCommand(cmd)
+	bindTokenCommand(cmd, true)
 
+	cmd.AddCommand(newAuthCmd())
 	cmd.AddCommand(newVersionCmd())
 	cmd.AddCommand(newVerifyCmd())
 	cmd.AddCommand(newProfilesCmd())
 	cmd.AddCommand(newShellenvCmd())
+	return cmd
+}
+
+// newAuthCmd is the explicit authentication entry point. It shares the token
+// command implementation with the root command.
+func newAuthCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "auth [profile]",
+		Short: "Authenticate the current shell or print a shell export line",
+		Long: `auth resolves an AWS profile and mints a temporary Bedrock bearer token.
+
+With shell integration from ` + "`flint shellenv`" + `, auth exports the token
+into the current shell. Without shell integration, auth prints the export line
+and a stderr hint.`,
+		Args:         cobra.ArbitraryArgs,
+		SilenceUsage: true,
+	}
+	bindTokenCommand(cmd, true)
 	return cmd
 }
 

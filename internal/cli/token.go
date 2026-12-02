@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,6 +20,40 @@ import (
 
 // envVar is the environment variable the Bedrock SDKs and AWS CLI read.
 const envVar = "AWS_BEARER_TOKEN_BEDROCK"
+
+// outputMode identifies one user-facing output contract.
+type outputMode string
+
+const (
+	modePrint outputMode = "print"
+	modeShell outputMode = "shell"
+	modeRaw   outputMode = "raw"
+	modeJSON  outputMode = "json"
+	modeExec  outputMode = "exec"
+)
+
+// valid reports whether m is a defined output mode.
+func (m outputMode) valid() bool {
+	switch m {
+	case modePrint, modeShell, modeRaw, modeJSON, modeExec:
+		return true
+	default:
+		return false
+	}
+}
+
+// resolveOutputMode applies the output-mode precedence. An explicit flag wins.
+// FLINT_SHELL=1 selects the private shell exchange for auth requests. Direct
+// use defaults to print.
+func resolveOutputMode(explicit outputMode, shellEnv string, authRequest bool) outputMode {
+	if explicit != "" {
+		return explicit
+	}
+	if shellEnv == "1" && authRequest {
+		return modeShell
+	}
+	return modePrint
+}
 
 // tokenOptions holds everything the token command needs, already decoupled from
 // Cobra. The Cobra wrapper (token_cobra.go) populates this and the business
@@ -32,10 +67,11 @@ type tokenOptions struct {
 
 	Duration time.Duration
 
-	// Output mode. At most one of these is true (enforced by the wrapper).
-	JSON bool
-	Raw  bool
-	Exec bool
+	// Mode is the selected output contract. An empty value defaults to print.
+	Mode outputMode
+	// ExplicitMode is true when the user selected the output mode with a flag.
+	// Direct interactive use prints a hint only when this is false.
+	ExplicitMode bool
 
 	// ExecArgv is the command (and args) to run in Exec mode.
 	ExecArgv []string
@@ -58,6 +94,13 @@ type deps struct {
 	pick profilePicker
 	// log receives diagnostics. A nil value uses a discard logger.
 	log *slog.Logger
+	// errOut receives direct-use hints. A nil value uses os.Stderr.
+	errOut io.Writer
+	// getenv reads an environment variable. A nil value uses os.Getenv.
+	getenv func(string) string
+	// interactive reports whether the session can show the picker. A nil value
+	// uses isInteractive.
+	interactive func() bool
 }
 
 // newResolver constructs the default credential resolver. It is a package
@@ -75,10 +118,28 @@ func runToken(ctx context.Context, w io.Writer, opts tokenOptions, d deps) error
 	if d.log == nil {
 		d.log = logging.Discard()
 	}
+	if d.errOut == nil {
+		d.errOut = os.Stderr
+	}
+	if d.getenv == nil {
+		d.getenv = os.Getenv
+	}
+	if d.interactive == nil {
+		d.interactive = isInteractive
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	log := d.log
+
+	mode := opts.Mode
+	if mode == "" {
+		mode = modePrint
+	}
+	if !mode.valid() {
+		return withExit(exitUsage, "use --print, --raw, --json, or --exec",
+			fmt.Errorf("invalid output mode %q", mode))
+	}
 
 	// If no profile was given and an interactive picker is available, use it.
 	profile := opts.Profile
@@ -124,13 +185,20 @@ func runToken(ctx context.Context, w io.Writer, opts tokenOptions, d deps) error
 	log.Info("token minted",
 		"region", resolved.Region,
 		"expires", expiry.Format(time.RFC3339),
-		"mode", outputMode(opts),
+		"mode", mode,
 	)
 
-	switch {
-	case opts.Exec:
+	// Direct interactive use prints a hint to stderr. It must not contaminate
+	// stdout or explicit output modes. The wrapper sets FLINT_SHELL=1, so it
+	// never receives this hint.
+	if mode == modePrint && !opts.ExplicitMode && d.getenv("FLINT_SHELL") != "1" && d.interactive() {
+		_, _ = fmt.Fprintln(d.errOut, "hint: run `eval \"$(flint shellenv)\"` to export into the current shell")
+	}
+
+	switch mode {
+	case modeExec:
 		return runExec(ctx, opts.ExecArgv, tok)
-	case opts.JSON:
+	case modeJSON:
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(tokenJSON{
@@ -138,18 +206,32 @@ func runToken(ctx context.Context, w io.Writer, opts tokenOptions, d deps) error
 			Region:  resolved.Region,
 			Expires: expiry.Format(time.RFC3339),
 		})
-	case opts.Raw:
+	case modeRaw:
 		_, err = fmt.Fprintln(w, tok)
 		return err
+	case modePrint, modeShell:
+		return writeExport(w, tok, resolved.Region, expiry)
 	default:
-		// Export line for `eval`. The comment carries the human-readable expiry
-		// without polluting the exported value.
-		if _, err = fmt.Fprintf(w, "export %s=%s\n", envVar, tok); err != nil {
-			return err
-		}
-		_, err = fmt.Fprintf(w, "# flint: region=%s expires=%s\n", resolved.Region, expiry.Format(time.RFC3339))
+		return withExit(exitUsage, "use --print, --raw, --json, or --exec",
+			fmt.Errorf("invalid output mode %q", mode))
+	}
+}
+
+// writeExport writes the shell-code form. The assignment is single-quoted so
+// the shell does not expand the token. The comment carries non-secret metadata.
+func writeExport(w io.Writer, tok, region string, expiry time.Time) error {
+	if !strings.HasPrefix(tok, "bedrock-api-key-") || strings.ContainsAny(tok, "'\r\n") {
+		return withExit(exitGeneric, "", fmt.Errorf("refusing to emit malformed token"))
+	}
+	if strings.ContainsAny(region, "\r\n") {
+		return withExit(exitGeneric, "", fmt.Errorf("refusing to emit malformed region"))
+	}
+	expires := expiry.Format(time.RFC3339)
+	if _, err := fmt.Fprintf(w, "export %s='%s'\n", envVar, tok); err != nil {
 		return err
 	}
+	_, err := fmt.Fprintf(w, "# flint: region=%s expires=%s\n", region, expires)
+	return err
 }
 
 // tokenJSON is the shape emitted by --json.
@@ -201,20 +283,6 @@ func effectiveExpiry(requested time.Duration, credsExpiry time.Time) time.Time {
 		return credsExpiry
 	}
 	return byRequest
-}
-
-// outputMode names the active output mode for logging (never the token value).
-func outputMode(opts tokenOptions) string {
-	switch {
-	case opts.Exec:
-		return "exec"
-	case opts.JSON:
-		return "json"
-	case opts.Raw:
-		return "raw"
-	default:
-		return "export"
-	}
 }
 
 // credExpiryField renders a credentials expiry for logging. It returns "none"

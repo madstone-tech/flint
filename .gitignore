@@ -19,3 +19,11 @@ coverage.html
 flient-chat
 *-chat
 *.chat.json
+
+# Spec Kit machine-local state (also covered by .specify/.gitignore)
+.specify/feature.json
+
+# Local agent runtime files; keep the shared OMP command definitions
+.omp/*
+!.omp/commands/
+!.omp/commands/**
