@@ -62,13 +62,14 @@ Run the Unix PTY test:
 go test ./internal/cli -run TestShellIntegrationPTY -count=1 -v
 ```
 
-The test builds the real binary and opens Bash through a PTY. It uses isolated synthetic AWS files. It must:
+The test builds the real binary in a temporary directory and opens Bash at 120x30 through a PTY with a 30-second timeout. It starts the shell through a `TestMain` helper process. It uses isolated synthetic AWS files. It must:
 
 1. Source the generated shell integration.
 2. Run bare `flint`.
-3. Drive the picker to select a profile.
+3. Wait for the picker and select the fixed profile with Enter.
 4. Verify that `AWS_BEARER_TOKEN_BEDROCK` is set in the shell.
-5. Verify that the token value did not appear in terminal output.
+5. Run `sh -c 'test -n "$AWS_BEARER_TOKEN_BEDROCK"'` to verify that a child receives the token.
+6. Verify that the token value did not appear in terminal output.
 
 The test must make no network call.
 

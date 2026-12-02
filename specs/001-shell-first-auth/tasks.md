@@ -24,7 +24,7 @@ description: "Task list for shell-first authentication and focused documentation
 
 - [ ] T001 Create docs/assets/README.md describing the VHS source, generated GIF, and synthetic-fixture policy
 - [ ] T002 [P] Add isolated synthetic AWS profile fixtures in internal/cli/testdata/aws/config and internal/cli/testdata/aws/credentials
-- [ ] T003 [P] Add the Unix-only PTY test dependency `github.com/creack/pty` v1.1.24 to go.mod and go.sum
+- [ ] T003 Add `github.com/creack/pty` v1.1.24 to go.mod and go.sum, verify it is imported only by the `//go:build unix` PTY test, and run `go mod tidy` without adding a runtime import
 - [ ] T004 [P] Add a shell test helper that builds a fake flint executable and sources generated shell integration in internal/cli/shell_test.go
 
 ---
@@ -56,11 +56,11 @@ description: "Task list for shell-first authentication and focused documentation
 
 ### Tests for User Story 1
 
-- [ ] T013 [US1] Add shell tests for successful bare `flint` and `flint auth PROFILE` exports into the current shell in internal/cli/shell_test.go
+- [ ] T013 [US1] Add shell tests that run bare `flint` and `flint auth PROFILE`, verify `AWS_BEARER_TOKEN_BEDROCK` in the shell under test, and run `sh -c 'test -n "$AWS_BEARER_TOKEN_BEDROCK"'` to prove the child receives it in internal/cli/shell_test.go
 - [ ] T014 [US1] Add shell tests for authentication failure, picker cancellation, and exit-code preservation in internal/cli/shell_test.go
 - [ ] T015 [US1] Add a shell test that redirected stdout delegates without eval in internal/cli/shell_test.go
 - [ ] T016 [US1] Add integration tests for the interactive picker through bare `flint` and `flint auth` in internal/cli/integration_test.go
-- [ ] T017 [US1] Add a Unix-only PTY test with a `//go:build unix` tag that builds the real binary, opens Bash with isolated AWS files, drives the picker, and verifies the shell environment in internal/cli/shell_pty_unix_test.go
+- [ ] T017 [US1] Add a `//go:build unix` PTY test that builds the real binary in a temporary directory, starts Bash at 120x30 with a 30-second timeout through a `TestMain` helper process, uses isolated AWS files and synthetic credentials, waits for the picker, selects a fixed profile with Enter, verifies the shell environment, and runs a child token check in internal/cli/shell_pty_unix_test.go
 
 ### Implementation for User Story 1
 
@@ -118,7 +118,7 @@ description: "Task list for shell-first authentication and focused documentation
 
 - [ ] T041 [P] [US3] Add a documentation check script for broken local links, placeholder ellipses in the Converse example, old helper names, and removed README sections in scripts/check-docs.sh
 - [ ] T042 [P] [US3] Add a VHS tape with isolated AWS profile fixtures and `flint > /dev/null` so no token appears in the recording in docs/assets/picker.tape
-- [ ] T043 [P] [US3] Add documentation validation steps to .github/workflows/ci.yml using scripts/check-docs.sh
+- [ ] T043 [P] [US3] Add a CI step that runs `sh scripts/check-docs.sh` after checkout and fails the job on any documentation error in .github/workflows/ci.yml
 
 ### Implementation for User Story 3
 
@@ -152,11 +152,11 @@ description: "Task list for shell-first authentication and focused documentation
 
 ### Implementation for User Story 4
 
-- [ ] T058 [US4] Generate POSIX-compatible Bash/Zsh wrapper code without Bash-only constructs in internal/cli/shellenv.go
-- [ ] T059 [US4] Add a startup-safe lazy wrapper that mints no token until an authentication invocation in internal/cli/shellenv.go
+- [ ] T058 [US4] Generate POSIX-compatible wrapper source with no Bash-only constructs and write it through `flint shellenv` using the existing `shellEnvScript` constant in internal/cli/shellenv.go
+- [ ] T059 [US4] Verify the generated wrapper mints no token until an authentication invocation and covers success, failure, and cancellation paths in internal/cli/shellenv.go
 - [ ] T060 [US4] Remove the old helper definitions and all references to them from internal/cli/shellenv.go
 - [ ] T061 [US4] Document the shell integration lifecycle, supported shells, fallback behavior, and reserved command names in README.md
-- [ ] T062 [US4] Add reserved-name and shell-integration troubleshooting to specs/001-shell-first-auth/docs-site-update.md
+- [ ] T062 [US4] Add reserved-name and shell-integration troubleshooting for install, redirect, failure, cancellation, and eval rejection to specs/001-shell-first-auth/docs-site-update.md
 
 **Checkpoint**: All four stories pass independently. The old helper interface is gone.
 
