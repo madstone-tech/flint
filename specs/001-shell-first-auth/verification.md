@@ -14,11 +14,17 @@
 - `go test -race ./...`: PASS
 - `task ci`: PASS
 - Implementation commit: a4d5cb2ee5
+- CI portability fix: 4517ecdc30
 - `go vet ./...`: PASS
 - `golangci-lint run`: PASS
 - `vhs validate docs/assets/picker.tape`: PASS
 - `sh scripts/check-docs.sh`: PASS
 - `git diff --check`: PASS
+
+## CI matrix
+
+The PR workflow passed on Ubuntu, macOS, and Windows after the portability fix.
+Shell-only tests use `//go:build !windows`.
 
 ## GIF inspection
 
